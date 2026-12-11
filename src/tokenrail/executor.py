@@ -164,6 +164,13 @@ class BatchExecutor:
     ) -> None:
         if output_path is None or output_path == "":
             raise ValueError("output_path must be a non-empty file path")
+        if Path(output_path).is_dir():
+            raise ValueError(f"output_path must be a file path, not a directory: {output_path}")
+        if max_workers < 1:
+            raise ValueError("max_workers must be at least 1")
+        for name, limit in (("max_rpm", max_rpm), ("max_tpm", max_tpm)):
+            if limit is not None and limit < 1:
+                raise ValueError(f"{name} must be at least 1")
         self.client = client
         self.output_path = Path(output_path)
         self.max_workers = max_workers
@@ -255,6 +262,7 @@ class BatchExecutor:
             seen_ids.add(item.id)
             if "request_id" in item.request_kwargs and item.request_kwargs["request_id"] != item.id:
                 raise ValueError(f"request_id must match BatchItem.id for {item.id!r}")
+        self._writer.create_file()
         done_ids = self._writer.load_done_ids()
         todo = [item for item in normalized_items if item.id not in done_ids]
         skipped = len(normalized_items) - len(todo)
