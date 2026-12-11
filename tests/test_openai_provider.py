@@ -95,6 +95,12 @@ class OpenAIProviderTests(unittest.TestCase):
         self.assertEqual(captured["max_retries"], 4)
         self.assertIsInstance(test_provider._client, _BuiltClient)
 
+    def test_provider_and_railclient_default_to_the_same_sdk_retries(self):
+        provider = OpenAIProvider(api_key="sk-test")
+        client = RailClient.openai(api_key="sk-test")
+        self.assertEqual(provider._client.max_retries, 2)
+        self.assertEqual(client.provider._client.max_retries, 2)
+
     def test_railclient_openai_accepts_base_url_with_injected_client(self):
         client = RailClient.openai(
             client=_FakeClient(_FakeResponsesAPI([])),

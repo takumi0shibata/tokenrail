@@ -192,7 +192,7 @@ class OpenAIProvider(BaseProvider):
         organization: str | None = None,
         timeout: float | None = None,
         base_url: str | None = None,
-        max_retries: int = 6,
+        max_retries: int = 2,
         pricing: Mapping[str, Mapping[str, ModelPricing]] | None = None,
     ) -> None:
         self._pricing = _PricingResolver(pricing)
