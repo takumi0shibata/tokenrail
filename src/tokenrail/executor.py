@@ -66,7 +66,10 @@ class _SubmitRateLimiter:
         self._completed_events: deque[tuple[float, int]] = deque()
         self._inflight_estimated_tokens = 0
         self._completed_requests = 0
-        self._completed_tokens = 0
+        # Only completions that report usage size the next request; failed
+        # calls (e.g. 429s) with no usage would otherwise drag the estimate to 0.
+        self._usage_samples = 0
+        self._usage_sample_tokens = 0
 
     def _prune(self, now: float) -> None:
         cutoff = now - self.window_seconds
@@ -76,9 +79,9 @@ class _SubmitRateLimiter:
             self._completed_events.popleft()
 
     def _estimated_next_tokens(self) -> int:
-        if self._completed_requests == 0:
+        if self._usage_samples == 0:
             return 0
-        return (self._completed_tokens + self._completed_requests - 1) // self._completed_requests
+        return (self._usage_sample_tokens + self._usage_samples - 1) // self._usage_samples
 
     def _rolling_completed_tokens(self) -> int:
         return sum(tokens for _, tokens in self._completed_events)
@@ -135,7 +138,9 @@ class _SubmitRateLimiter:
         total_tokens = response.usage.total_tokens or (response.usage.input_tokens + response.usage.output_tokens)
         self._completed_events.append((now, total_tokens))
         self._completed_requests += 1
-        self._completed_tokens += total_tokens
+        if total_tokens:
+            self._usage_samples += 1
+            self._usage_sample_tokens += total_tokens
 
 
 class BatchExecutor:
