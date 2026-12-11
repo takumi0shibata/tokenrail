@@ -304,7 +304,8 @@ class OpenAIProviderTests(unittest.TestCase):
         sent = api.parse_calls[0]
         self.assertIs(sent["text_format"], ParsedShape)
         self.assertEqual(sent["reasoning"]["effort"], "medium")
-        self.assertEqual(sent["verbosity"], "low")
+        self.assertEqual(sent["text"], {"verbosity": "low"})
+        self.assertNotIn("verbosity", sent)
         self.assertEqual(response.id, "job-2")
         self.assertEqual(response.output_parsed, {"answer": "done"})
         self.assertIsNone(response.refusal)

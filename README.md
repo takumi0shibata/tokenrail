@@ -280,8 +280,8 @@ include the parsed output in JSON form.
 
 Use `response_format={...}` with `responses.create()` to supply a raw JSON
 Schema without Pydantic parsing. Do not combine `response_format` with
-`text_format`, or supply `verbosity` with `text_format`; these combinations
-are rejected before sending.
+`text_format`; that combination is rejected before sending. `verbosity` is
+sent as `text.verbosity` alongside the schema generated from `text_format`.
 
 ## Prompt caching
 

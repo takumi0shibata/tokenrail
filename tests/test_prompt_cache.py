@@ -118,6 +118,16 @@ class PromptCachePassthroughTests(unittest.TestCase):
         self.assertEqual(requests[0]["text"], {"verbosity": "low", "format": {"type": "json_object"}})
         self.assertEqual(text, {"format": {"type": "json_object"}})
 
+    def test_parse_sends_verbosity_inside_text_with_the_schema(self):
+        requests: list[dict] = []
+        with _sdk_client(requests) as sdk:
+            client = RailClient.openai(client=sdk)
+            client.responses.parse(model="gpt-6-luna", input="hello", text_format=Answer, verbosity="low")
+        self.assertEqual(len(requests), 1)
+        self.assertNotIn("verbosity", requests[0])
+        self.assertEqual(requests[0]["text"]["verbosity"], "low")
+        self.assertEqual(requests[0]["text"]["format"]["type"], "json_schema")
+
     def test_native_reasoning_and_extra_body_sampling_preserve_valid_settings(self):
         cases = [
             {"reasoning": {"effort": "none"}, "temperature": 0.5},

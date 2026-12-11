@@ -339,7 +339,8 @@ class OpenAIProvider(BaseProvider):
         if reasoning_effort is not None:
             payload["reasoning"] = {"effort": reasoning_effort}
         if verbosity is not None:
-            payload["verbosity"] = verbosity
+            # The SDK merges text_format into text; a top-level verbosity is rejected by the API.
+            payload["text"] = {"verbosity": verbosity}
         if max_output_tokens is not None:
             payload["max_output_tokens"] = max_output_tokens
         if temperature is not None:
