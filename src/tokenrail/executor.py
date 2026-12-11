@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import time
 from collections import deque
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from typing import Any
@@ -175,9 +175,12 @@ class BatchExecutor:
         self._time_fn = time.monotonic
         self._sleep_fn = time.sleep
 
-    def _prepare_items(self, items: Sequence[BatchItem] | dict[str, Any]) -> list[BatchItem]:
-        if isinstance(items, dict):
-            return batch_items_from_queries(items)
+    def _prepare_items(self, items: Sequence[BatchItem]) -> list[BatchItem]:
+        if isinstance(items, Mapping):
+            # A bare {id: input} mapping carries no model or other request settings.
+            raise TypeError(
+                "run() takes BatchItem objects; build them with batch_items_from_queries(queries, model=...)"
+            )
         return [BatchItem(id=str(item.id), request_kwargs=dict(item.request_kwargs)) for item in items]
 
     def _request_kwargs(self, item: BatchItem) -> dict[str, Any]:
@@ -239,9 +242,9 @@ class BatchExecutor:
                     self._writer.save(response)
                     self._monitor.record(response)
 
-    def run(self, items: Sequence[BatchItem] | dict[str, Any]) -> StatsSnapshot:
-        """Execute ``items`` (a sequence of :class:`BatchItem` or an ``{id: input}``
-        dict) and return the final :class:`~tokenrail.types.StatsSnapshot`."""
+    def run(self, items: Sequence[BatchItem]) -> StatsSnapshot:
+        """Execute a sequence of :class:`BatchItem` and return the final
+        :class:`~tokenrail.types.StatsSnapshot`."""
         self._monitor.reset()
         normalized_items = self._prepare_items(items)
         seen_ids: set[str] = set()
