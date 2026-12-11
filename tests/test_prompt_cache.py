@@ -247,3 +247,27 @@ class PromptCachePassthroughTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RawResponseTests(unittest.TestCase):
+    def test_create_and_parse_keep_the_api_body_unchanged(self):
+        schema = {"type": "json_schema", "name": "Answer", "strict": True,
+                  "schema": {"type": "object", "properties": {"answer": {"type": "string"}},
+                             "required": ["answer"], "additionalProperties": False}}
+        body = {
+            "id": "resp_test", "object": "response", "created_at": 1792679939, "status": "completed",
+            "model": "gpt-6-luna", "parallel_tool_calls": True, "tool_choice": "auto", "tools": [],
+            "text": {"format": schema},
+            "output": [{"id": "msg", "type": "message", "role": "assistant", "status": "completed",
+                        "content": [{"type": "output_text", "text": '{"answer":"Paris"}', "annotations": []}]}],
+            "usage": {"input_tokens": 10, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 5,
+                      "output_tokens_details": {"reasoning_tokens": 0}, "total_tokens": 15},
+        }
+        transport = httpx.MockTransport(lambda request: httpx.Response(200, json=body))
+        with OpenAI(api_key="sk-test", max_retries=0, http_client=httpx.Client(transport=transport)) as sdk:
+            client = RailClient.openai(client=sdk)
+            created = client.responses.create(model="gpt-6-luna", input="Capital of France?", response_format=schema)
+            parsed = client.responses.parse(model="gpt-6-luna", input="Capital of France?", text_format=Answer)
+        self.assertEqual(created.raw_response, body)
+        self.assertEqual(parsed.raw_response, body)
+        self.assertEqual(created.output_text, '{"answer":"Paris"}')
