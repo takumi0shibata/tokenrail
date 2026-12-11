@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import time
 from collections import deque
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from typing import Any
@@ -17,8 +17,14 @@ def batch_items_from_queries(queries: dict[str, Any], **shared_request_kwargs: A
     """Build :class:`BatchItem` objects from an ``{id: input}`` mapping.
 
     Each value becomes the request ``input``; ``shared_request_kwargs`` (e.g.
-    ``model``, ``reasoning_effort``) are applied to every item.
+    ``model``, ``reasoning_effort``) are applied to every item. One-shot
+    iterators such as a generator of ``tools`` are consumed once into a list,
+    so every item and retry sends the same values.
     """
+    shared_request_kwargs = {
+        key: list(value) if isinstance(value, Iterator) else value
+        for key, value in shared_request_kwargs.items()
+    }
     if request_api(shared_request_kwargs) == "decisions.create":
         shared_request_kwargs = prepare_shared_decision_request(shared_request_kwargs)
     return [

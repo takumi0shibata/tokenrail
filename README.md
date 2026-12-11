@@ -73,7 +73,9 @@ returned with `response.error` set. Inspect that field before using the output.
 ## Run a batch
 
 This example is independent of the quick start. Each dictionary key is a stable
-job ID; each value is the input for one request.
+job ID; each value is the input for one request. Shared settings apply to every
+job; a shared one-shot iterator, such as a generator of `tools`, is consumed
+once into a list so later jobs send the same values.
 
 ```python
 from tokenrail import BatchExecutor, RailClient, batch_items_from_queries
