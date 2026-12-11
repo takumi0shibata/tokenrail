@@ -8,6 +8,7 @@ result writing.
 
 from importlib.metadata import version as _distribution_version
 
+from .catalog import ModelCatalogFallbackWarning
 from .client import RailClient
 from .executor import BatchExecutor, batch_items_from_queries
 from .providers import OpenAIProvider
@@ -20,6 +21,7 @@ __all__ = [
     "BatchExecutor",
     "BatchItem",
     "CostBreakdown",
+    "ModelCatalogFallbackWarning",
     "NormalizedResponse",
     "OpenAIProvider",
     "RailClient",

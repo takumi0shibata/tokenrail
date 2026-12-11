@@ -220,3 +220,16 @@ def test_prices_do_not_override_capability_validation():
         with pytest.raises(ValueError, match='temperature is not supported'):
             rail.responses.create(model='gpt-6-astra', input='test', temperature=1)
     assert calls == []
+
+
+@pytest.mark.parametrize('api', ['responses.create', 'responses.parse', 'decisions.create'])
+def test_fallback_warning_is_exported_and_points_at_the_caller(api):
+    import tokenrail
+    from tokenrail.catalog import get_model_capabilities
+
+    assert tokenrail.ModelCatalogFallbackWarning is ModelCatalogFallbackWarning
+    assert 'ModelCatalogFallbackWarning' in tokenrail.__all__
+    with sdk([]) as client, pytest.warns(ModelCatalogFallbackWarning) as record:
+        call(RailClient.openai(client=client), api, f'callsite-{api}-gpt-6-luna')
+        get_model_capabilities(f'callsite/{api}/gpt-4o-mini')
+    assert {warning.filename for warning in record} == {__file__}
