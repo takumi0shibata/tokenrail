@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import os
 import re
+import sys
 import threading
 import warnings
 from collections.abc import Iterable
@@ -15,6 +17,22 @@ _T = TypeVar("_T")
 
 class ModelCatalogFallbackWarning(UserWarning):
     """Warning emitted when an unregistered model uses fallback catalog data."""
+
+
+_PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__)) + os.sep
+
+
+def _caller_stacklevel() -> int:
+    """``stacklevel`` that attributes a warning to the first frame outside tokenrail.
+
+    Call it from the function that calls ``warnings.warn``; call depths differ by entry point.
+    """
+    level = 1
+    frame = sys._getframe(1)
+    while frame is not None and frame.f_code.co_filename.startswith(_PACKAGE_DIR):
+        frame = frame.f_back
+        level += 1
+    return level
 
 
 @dataclass(frozen=True, slots=True)
@@ -263,7 +281,7 @@ def _warn_for_catalog_fallback(
         f"Model {model!r} is not explicitly registered in tokenrail's model catalog; "
         f"using capabilities from {capability_source} and pricing from {pricing_source}.",
         ModelCatalogFallbackWarning,
-        stacklevel=3,
+        stacklevel=_caller_stacklevel(),
     )
 
 

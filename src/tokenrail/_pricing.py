@@ -12,6 +12,7 @@ from decimal import Decimal, InvalidOperation
 from .catalog import (
     ModelCatalogFallbackWarning,
     ModelPricing,
+    _caller_stacklevel,
     _cost_from_pricing,
     _infer_pricing_model,
     _is_registered_model_name,
@@ -70,7 +71,7 @@ class _PricingResolver:
                     "  using ModelPricing(...) with your USD-per-1M-token rates.\n"
                     "  See README: Custom pricing.",
                     ModelCatalogFallbackWarning,
-                    stacklevel=4,
+                    stacklevel=_caller_stacklevel(),
                 )
             except ModelCatalogFallbackWarning as exc:
                 if not after_response:
