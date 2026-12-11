@@ -28,10 +28,13 @@ class _JsonlWriter:
         projector: Callable[[NormalizedResponse], JsonDict] | None = None,
     ) -> None:
         self.path = Path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.touch(exist_ok=True)
         self.projector = projector if projector is not None else NormalizedResponse.to_dict
         self._lock = threading.Lock()
+
+    def create_file(self) -> None:
+        """Create the output file before any request, so a bad path fails before spending."""
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.touch(exist_ok=True)
 
     def save(self, response: NormalizedResponse) -> None:
         # Completion metadata is authoritative even when a custom projector

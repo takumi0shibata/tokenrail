@@ -264,7 +264,7 @@ def test_mismatched_request_ids_fail_before_any_batch_request(tmp_path, request_
     with pytest.raises(ValueError, match="request_id must match"):
         executor(api, sink.path).run(batch)
     assert api.calls == []
-    assert sink.path.read_text() == ""
+    assert not sink.path.exists()
 
 
 def test_matching_request_id_is_resumable(tmp_path):
@@ -289,7 +289,7 @@ def test_empty_batch_id_is_rejected_before_any_request(tmp_path, batch_kind):
     with pytest.raises(ValueError, match="BatchItem.id must not be empty"):
         executor(api, path).run(batch)
     assert api.calls == []
-    assert path.read_text() == ""
+    assert not path.exists()
 
 
 @pytest.mark.parametrize("batch_kind", ["sequence", "mapping"])
@@ -527,3 +527,29 @@ def test_rate_window_ignores_wall_clock_adjustments(tmp_path, monkeypatch, mode,
     clock["elapsed"] = 60.0
     assert limiter.can_submit()
     assert limiter.retry_after() == 0.0
+
+
+@pytest.mark.parametrize(
+    "kwargs, message",
+    [
+        ({"max_workers": 0}, "max_workers"),
+        ({"max_rpm": 0}, "max_rpm"),
+        ({"max_tpm": 0}, "max_tpm"),
+    ],
+)
+def test_invalid_executor_settings_fail_at_construction_without_writing(tmp_path, kwargs, message):
+    path = tmp_path / "nested" / "results.jsonl"
+    with pytest.raises(ValueError, match=message):
+        BatchExecutor(client=SimpleNamespace(), output_path=path, progress=False, **kwargs)
+    assert not path.parent.exists()
+
+
+def test_directory_output_path_is_rejected_at_construction(tmp_path):
+    with pytest.raises(ValueError, match="directory"):
+        BatchExecutor(client=SimpleNamespace(), output_path=tmp_path, progress=False)
+
+
+def test_constructing_an_executor_does_not_touch_the_filesystem(tmp_path):
+    path = tmp_path / "never" / "run.jsonl"
+    executor(FakeAPI(), path)
+    assert not path.parent.exists()
