@@ -349,6 +349,8 @@ charge and another record for the same id. Consumers should use the latest
 successful record for each id.
 
 Projector, JSON serialization, and file-writing errors propagate from `run()`.
+Before such an error or an interrupt (Ctrl-C) propagates, `run()` stops sending
+new requests, waits for those already in flight, and saves their results.
 Results that were not saved successfully remain eligible for retry. JSONL
 writes are flushed and synced to disk. A broken final line is repaired before
 appending; complete final records without a newline are preserved. Writes are

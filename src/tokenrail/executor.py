@@ -147,7 +147,8 @@ class BatchExecutor:
     Successful ids in the file are skipped on subsequent runs; reuse a path
     and ids only for identical inputs and request settings. Records are appended
     in completion order, not input order. Request failures are saved as error
-    records; projector, serialization and storage failures propagate from run().
+    records; projector, serialization and storage failures propagate from run()
+    after the results of requests already in flight are saved.
     ``progress=False`` silences output without disabling statistics.
     """
 
@@ -209,35 +210,51 @@ class BatchExecutor:
             sleep_fn=self._sleep_fn,
         )
         next_item = 0
+        # Futures stay pending until their result is recorded and saved.
         pending: set[Future[NormalizedResponse]] = set()
         reservations: dict[Future[NormalizedResponse], int] = {}
 
+        def record(future: Future[NormalizedResponse]) -> None:
+            pending.discard(future)
+            response = future.result()
+            limiter.record_completion(response, reservations.pop(future))
+            self._writer.save(response)
+            self._monitor.record(response)
+
         with ThreadPoolExecutor(max_workers=self.max_workers) as executor:
-            while next_item < len(items) or pending:
-                while next_item < len(items) and len(pending) < self.max_workers and limiter.can_submit():
-                    estimated_tokens = limiter.record_submit()
-                    future = executor.submit(self._call_single, items[next_item])
-                    pending.add(future)
-                    reservations[future] = estimated_tokens
-                    next_item += 1
+            try:
+                while next_item < len(items) or pending:
+                    while next_item < len(items) and len(pending) < self.max_workers and limiter.can_submit():
+                        estimated_tokens = limiter.record_submit()
+                        future = executor.submit(self._call_single, items[next_item])
+                        pending.add(future)
+                        reservations[future] = estimated_tokens
+                        next_item += 1
 
-                if not pending:
-                    if next_item < len(items):
-                        limiter.wait_until_allowed()
-                    continue
+                    if not pending:
+                        if next_item < len(items):
+                            limiter.wait_until_allowed()
+                        continue
 
-                timeout = None
-                if next_item < len(items) and len(pending) < self.max_workers and not limiter.can_submit():
-                    timeout = limiter.retry_after()
-                done, pending = wait(pending, timeout=timeout, return_when=FIRST_COMPLETED)
-                if not done:
-                    continue
-
-                for future in done:
-                    response = future.result()
-                    limiter.record_completion(response, reservations.pop(future))
-                    self._writer.save(response)
-                    self._monitor.record(response)
+                    timeout = None
+                    if next_item < len(items) and len(pending) < self.max_workers and not limiter.can_submit():
+                        timeout = limiter.retry_after()
+                    done, _ = wait(pending, timeout=timeout, return_when=FIRST_COMPLETED)
+                    for future in done:
+                        record(future)
+            except BaseException:
+                # A projector/storage error or Ctrl-C must not discard responses
+                # that were already paid for: wait for in-flight requests and
+                # save each one that can be saved before re-raising.
+                executor.shutdown(wait=True, cancel_futures=True)
+                for future in list(pending):
+                    if future.cancelled():
+                        continue
+                    try:
+                        record(future)
+                    except Exception:
+                        continue
+                raise
 
     def run(self, items: Sequence[BatchItem] | dict[str, Any]) -> StatsSnapshot:
         """Execute ``items`` (a sequence of :class:`BatchItem` or an ``{id: input}``
