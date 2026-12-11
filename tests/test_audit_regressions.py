@@ -540,13 +540,13 @@ def test_rate_window_ignores_wall_clock_adjustments(tmp_path, monkeypatch, mode,
 def test_invalid_executor_settings_fail_at_construction_without_writing(tmp_path, kwargs, message):
     path = tmp_path / "nested" / "results.jsonl"
     with pytest.raises(ValueError, match=message):
-        BatchExecutor(client=SimpleNamespace(), output_path=path, progress=False, **kwargs)
+        BatchExecutor(client=SimpleNamespace(provider=None), output_path=path, progress=False, **kwargs)
     assert not path.parent.exists()
 
 
 def test_directory_output_path_is_rejected_at_construction(tmp_path):
     with pytest.raises(ValueError, match="directory"):
-        BatchExecutor(client=SimpleNamespace(), output_path=tmp_path, progress=False)
+        BatchExecutor(client=SimpleNamespace(provider=None), output_path=tmp_path, progress=False)
 
 
 def test_constructing_an_executor_does_not_touch_the_filesystem(tmp_path):
