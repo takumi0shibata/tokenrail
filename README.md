@@ -438,8 +438,10 @@ The capability catalog validates options such as `reasoning_effort`,
 GPT-6 Luna requires `reasoning_effort="none"` when setting sampling parameters.
 
 Where the API includes `billing.payer`, tokenrail uses it to attribute nominal
-costs. A payer of `openai` is recorded as OpenAI-covered. Unknown payer values
-remain unknown; monitoring does not enforce a spending limit or stop batches
+costs. A payer of `openai` is recorded as OpenAI-covered and `developer` as
+developer-billed. A missing or other payer value remains unknown: its cost counts
+toward `nominal_usd` only, and the final summary shows it as `unknown payer`.
+Decisions responses carry no billing payer. Monitoring does not enforce a spending limit or stop batches
 when the payer changes.
 
 ## Custom pricing

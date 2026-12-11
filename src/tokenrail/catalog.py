@@ -337,8 +337,9 @@ def calculate_cost(
 ) -> CostBreakdown | None:
     """Compute the nominal USD cost of ``usage`` and attribute it to a payer.
 
-    Returns ``None`` when the model has no pricing entry. When ``payer`` is
-    ``"openai"`` the cost is attributed to OpenAI instead of the developer.
+    Returns ``None`` when the model has no pricing entry. A ``payer`` of
+    ``"developer"`` or ``"openai"`` receives the cost; any other payer leaves it
+    unattributed (only ``nominal_usd`` is set).
     """
     pricing = get_model_pricing(model, service_tier=service_tier, api=api)
     if pricing is None:
@@ -362,6 +363,11 @@ def _cost_from_pricing(pricing: ModelPricing, usage: UsageBreakdown, payer: str 
     ) / Decimal("1000000")
 
     nominal = float(total)
-    if payer == "openai":
-        return CostBreakdown(nominal_usd=nominal, developer_usd=0.0, openai_usd=nominal, payer=payer)
-    return CostBreakdown(nominal_usd=nominal, developer_usd=nominal, openai_usd=0.0, payer=payer)
+    # A missing or unrecognized payer (e.g. Decisions responses carry no billing)
+    # stays unattributed instead of being booked to the developer.
+    return CostBreakdown(
+        nominal_usd=nominal,
+        developer_usd=nominal if payer == "developer" else 0.0,
+        openai_usd=nominal if payer == "openai" else 0.0,
+        payer=payer,
+    )

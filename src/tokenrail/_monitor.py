@@ -436,10 +436,15 @@ class _RollingMetricsMonitor:
         else:
             label = "Known subtotal" if snapshot.unpriced_requests else "Total"
             price_note = f" · {snapshot.unpriced_requests} unpriced" if snapshot.unpriced_requests else ""
+            unattributed = snapshot.nominal_usd - snapshot.openai_usd - snapshot.developer_usd
+            unknown_note = ""
+            if snapshot.unknown_payer_requests and unattributed > 0:
+                unknown_pct = f"{round(unattributed / snapshot.nominal_usd * 100)}%"
+                unknown_note = f" / unknown payer {_format_usd(unattributed)} ({unknown_pct})"
             lines.append(
                 f"{label} {_format_usd(snapshot.nominal_usd)} — "
                 f"openai {_format_usd(snapshot.openai_usd)} ({openai_pct}) / "
-                f"developer {_format_usd(snapshot.developer_usd)} ({developer_pct}){price_note}"
+                f"developer {_format_usd(snapshot.developer_usd)} ({developer_pct}){unknown_note}{price_note}"
             )
         if snapshot.cached_tokens or snapshot.cache_write_tokens:
             lines.append(

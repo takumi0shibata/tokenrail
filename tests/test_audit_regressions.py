@@ -527,3 +527,12 @@ def test_rate_window_ignores_wall_clock_adjustments(tmp_path, monkeypatch, mode,
     clock["elapsed"] = 60.0
     assert limiter.can_submit()
     assert limiter.retry_after() == 0.0
+
+
+@pytest.mark.parametrize(
+    "payer, developer, openai",
+    [("developer", 2.5, 0.0), ("openai", 0.0, 2.5), (None, 0.0, 0.0), ("partner", 0.0, 0.0)],
+)
+def test_cost_is_attributed_only_to_a_known_payer(payer, developer, openai):
+    cost = calculate_cost("gpt-4o", UsageBreakdown(input_tokens=1_000_000), payer=payer)
+    assert (cost.nominal_usd, cost.developer_usd, cost.openai_usd, cost.payer) == (2.5, developer, openai, payer)

@@ -30,7 +30,7 @@ def _response(
     if with_cost:
         cost = CostBreakdown(
             nominal_usd=0.1,
-            developer_usd=0.1 if payer != "openai" else 0.0,
+            developer_usd=0.1 if payer == "developer" else 0.0,
             openai_usd=0.1 if payer == "openai" else 0.0,
             payer=payer,
         )
