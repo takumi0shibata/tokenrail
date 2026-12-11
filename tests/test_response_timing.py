@@ -94,3 +94,30 @@ def test_response_latency_uses_elapsed_time(monkeypatch, tmp_path, route, adjust
     assert result["timing"]["started_at"] == 10000
     assert result["timing"]["completed_at"] == 10002 + adjustment
     assert result["timing"]["latency_seconds"] == 2.0
+
+
+def test_batch_error_record_keeps_the_failed_call_timing(monkeypatch, tmp_path):
+    import tokenrail.executor as executor_module
+
+    clock = {"elapsed": 0.0}
+    monkeypatch.setattr(
+        executor_module,
+        "time",
+        SimpleNamespace(
+            time=lambda: 10000 + clock["elapsed"], monotonic=lambda: clock["elapsed"], sleep=lambda s: None
+        ),
+    )
+
+    def handler(request):
+        clock["elapsed"] = 3.0
+        return httpx.Response(500, json={"error": {"message": "boom", "type": "server_error"}})
+
+    with OpenAI(
+        api_key="mock-only", max_retries=0, http_client=httpx.Client(transport=httpx.MockTransport(handler))
+    ) as sdk:
+        path = tmp_path / "batch.jsonl"
+        batch = BatchExecutor(client=RailClient.openai(client=sdk), output_path=path, progress=False, max_workers=1)
+        assert batch.run([BatchItem("job", {"model": "gpt-6-luna", "input": "OK"})]).error_requests == 1
+    result = json.loads(path.read_text())
+    assert result["error"].startswith("InternalServerError")
+    assert result["timing"] == {"started_at": 10000, "completed_at": 10003, "latency_seconds": 3.0}
