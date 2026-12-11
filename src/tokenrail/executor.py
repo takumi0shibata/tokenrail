@@ -10,6 +10,7 @@ from typing import Any
 from ._monitor import _RollingMetricsMonitor
 from ._requests import prepare_decision_request, prepare_shared_decision_request, request_api
 from ._storage import _JsonlWriter
+from .client import RailClient
 from .types import BatchItem, JsonDict, NormalizedResponse, StatsSnapshot, TimingBreakdown, UsageBreakdown
 
 
@@ -154,7 +155,7 @@ class BatchExecutor:
     def __init__(
         self,
         *,
-        client: Any,
+        client: RailClient,
         output_path: str | Path,
         max_workers: int = 20,
         max_rpm: int | None = None,
@@ -162,6 +163,11 @@ class BatchExecutor:
         projector: Callable[[NormalizedResponse], JsonDict] | None = None,
         progress: bool = True,
     ) -> None:
+        if not hasattr(client, "provider"):
+            raise TypeError(
+                f"client must be a tokenrail RailClient, got {type(client).__module__}.{type(client).__name__}; "
+                "wrap an OpenAI SDK client with RailClient.openai(client=...)"
+            )
         if output_path is None or output_path == "":
             raise ValueError("output_path must be a non-empty file path")
         self.client = client

@@ -527,3 +527,11 @@ def test_rate_window_ignores_wall_clock_adjustments(tmp_path, monkeypatch, mode,
     clock["elapsed"] = 60.0
     assert limiter.can_submit()
     assert limiter.retry_after() == 0.0
+
+
+def test_raw_openai_client_is_rejected_with_a_clear_type_error(tmp_path):
+    path = tmp_path / "results.jsonl"
+    with OpenAI(api_key="audit-placeholder") as sdk:
+        with pytest.raises(TypeError, match=r"RailClient\.openai\(client=\.\.\.\)"):
+            BatchExecutor(client=sdk, output_path=path, progress=False)
+    assert not path.exists()
