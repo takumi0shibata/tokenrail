@@ -527,3 +527,23 @@ def test_rate_window_ignores_wall_clock_adjustments(tmp_path, monkeypatch, mode,
     clock["elapsed"] = 60.0
     assert limiter.can_submit()
     assert limiter.retry_after() == 0.0
+
+
+def test_tpm_estimate_ignores_failed_completions_without_usage():
+    limiter = _SubmitRateLimiter(max_rpm=None, max_tpm=10_000, time_fn=lambda: 0)
+
+    def complete(tokens, error=None):
+        reservation = limiter.record_submit()
+        result = response()
+        result.usage = UsageBreakdown(input_tokens=tokens, total_tokens=tokens)
+        result.error = error
+        limiter.record_completion(result, reservation)
+
+    complete(4_000)
+    for _ in range(40):
+        complete(0, error="RateLimitError: 429")
+    admitted = 0
+    while limiter.can_submit() and admitted < 100:
+        limiter.record_submit()
+        admitted += 1
+    assert admitted == 1  # 4,000 used + 4,000 reserved; a second 4,000 would exceed 10,000.
