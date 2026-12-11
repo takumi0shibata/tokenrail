@@ -27,7 +27,9 @@ def batch_items_from_queries(queries: dict[str, Any], **shared_request_kwargs: A
     ]
 
 
-def _error_response(item_id: str, model: str, provider: str, error: Exception, api: str) -> NormalizedResponse:
+def _error_response(
+    item_id: str, model: str, provider: str, error: Exception, api: str, timing: TimingBreakdown
+) -> NormalizedResponse:
     return NormalizedResponse(
         id=item_id,
         model=model,
@@ -37,7 +39,7 @@ def _error_response(item_id: str, model: str, provider: str, error: Exception, a
         usage=UsageBreakdown.empty(),
         billing=None,
         cost=None,
-        timing=TimingBreakdown(started_at=0.0, completed_at=0.0, latency_seconds=0.0),
+        timing=timing,
         error=f"{type(error).__name__}: {error}",
         api=api,
     )
@@ -188,6 +190,8 @@ class BatchExecutor:
     def _call_single(self, item: BatchItem) -> NormalizedResponse:
         request_kwargs = self._request_kwargs(item)
         api = request_api(request_kwargs)
+        started_at = time.time()
+        started_monotonic = time.monotonic()
         try:
             if api == "decisions.create":
                 response = self.client.decisions.create(**request_kwargs)
@@ -199,7 +203,14 @@ class BatchExecutor:
             return response
         except Exception as exc:
             model = str(request_kwargs.get("model") or getattr(self.client.provider, "model_id", "unknown"))
-            return _error_response(item.id, model=model, provider=self.client.provider.name, error=exc, api=api)
+            timing = TimingBreakdown(
+                started_at=started_at,
+                completed_at=time.time(),
+                latency_seconds=time.monotonic() - started_monotonic,
+            )
+            return _error_response(
+                item.id, model=model, provider=self.client.provider.name, error=exc, api=api, timing=timing
+            )
 
     def _run_threaded(self, items: list[BatchItem]) -> None:
         limiter = _SubmitRateLimiter(
