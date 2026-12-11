@@ -519,3 +519,18 @@ def test_mixed_priced_and_unpriced_results_show_known_subtotal(tmp_path, capsys)
     assert "Known subtotal" in log and "1 unpriced" in log
     unknown_model_line = next(line for line in log.splitlines() if line.startswith("  deployment"))
     assert "$—" in unknown_model_line
+
+
+def test_decisions_without_billing_leave_cost_unattributed(tmp_path, capsys):
+    with sdk_client(lambda request: httpx.Response(200, json=decision_body())) as sdk:
+        items = batch_items_from_queries({"t1": "Refund please.", "t2": "Where is it?"}, model="gpt-6-luna",
+                                         questions=QUESTIONS)
+        stats = BatchExecutor(client=RailClient.openai(client=sdk), output_path=tmp_path / "out.jsonl").run(items)
+    assert stats.nominal_usd > 0
+    assert stats.developer_usd == stats.openai_usd == 0
+    assert stats.unknown_payer_requests == 2
+    record = json.loads((tmp_path / "out.jsonl").read_text().splitlines()[0])
+    assert record["cost"]["payer"] is None and record["cost"]["developer_usd"] == 0
+    summary = capsys.readouterr().out
+    assert "developer $0.00 (0%) / unknown payer" in summary
+    assert "(100%)" in summary.split("unknown payer")[1]
