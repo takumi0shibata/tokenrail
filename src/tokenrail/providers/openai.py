@@ -549,7 +549,13 @@ class OpenAIProvider(BaseProvider):
         self._preflight_pricing(payload, "responses.create")
         started_at = time.time()
         started_monotonic = time.monotonic()
-        response = self._responses.create(**payload)
+        raw_api = getattr(self._responses, "with_raw_response", None)
+        if raw_api is None:
+            # Keep supporting injected clients implementing only create/parse.
+            response = self._responses.create(**payload)
+        else:
+            # Keep the API body as sent, not an SDK re-serialization of it.
+            response = raw_api.create(**payload).http_response.json()
         completed_at = time.time()
         return self._normalize_response(
             response=response,
