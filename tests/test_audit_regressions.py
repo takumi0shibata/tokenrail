@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import threading
 import warnings
 from types import SimpleNamespace
 
@@ -527,3 +528,64 @@ def test_rate_window_ignores_wall_clock_adjustments(tmp_path, monkeypatch, mode,
     clock["elapsed"] = 60.0
     assert limiter.can_submit()
     assert limiter.retry_after() == 0.0
+
+
+class SlowAPI:
+    """Returns ``fast`` ids at once; the rest only after every request has been sent."""
+
+    def __init__(self, total, fast=()):
+        self.calls = []
+        self.fast = set(fast)
+        self.all_sent = threading.Barrier(total, timeout=5)
+
+    def create(self, **kwargs):
+        self.calls.append(kwargs["request_id"])
+        if kwargs["request_id"] not in self.fast:
+            self.all_sent.wait()
+        return response(kwargs["request_id"])
+
+
+def saved_ids(path):
+    return sorted(json.loads(line)["id"] for line in path.read_text().splitlines())
+
+
+def test_projector_failure_still_saves_other_in_flight_results(tmp_path):
+    path = tmp_path / "results.jsonl"
+    api = SlowAPI(total=3, fast={"q0"})
+
+    def projector(result):
+        if result.id == "q0":
+            raise RuntimeError("projector boom")
+        return {}
+
+    batch = BatchExecutor(
+        client=SimpleNamespace(responses=api, provider=SimpleNamespace(name="fake")),
+        output_path=path, max_workers=4, projector=projector, progress=False,
+    )
+    with pytest.raises(RuntimeError, match="projector boom"):
+        batch.run([BatchItem(f"q{i}", {"model": "gpt-4o", "input": "x"}) for i in range(4)])
+    assert sorted(api.calls) == ["q0", "q1", "q2", "q3"]
+    assert saved_ids(path) == ["q1", "q2", "q3"]
+
+
+def test_interrupt_saves_in_flight_results_and_resume_sends_only_the_rest(tmp_path, monkeypatch):
+    path = tmp_path / "results.jsonl"
+    api = SlowAPI(total=2)
+    items = [BatchItem(f"q{i}", {"model": "gpt-4o", "input": "x"}) for i in range(4)]
+    real_wait = executor_module.wait
+
+    def interrupted_wait(*args, **kwargs):
+        monkeypatch.setattr(executor_module, "wait", real_wait)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(executor_module, "wait", interrupted_wait)
+    batch = executor(api, path)
+    batch.max_workers = 2
+    with pytest.raises(KeyboardInterrupt):
+        batch.run(items)
+    assert sorted(api.calls) == ["q0", "q1"]
+    assert saved_ids(path) == ["q0", "q1"]
+
+    resumed = FakeAPI()
+    executor(resumed, path).run(items)
+    assert sorted(call["request_id"] for call in resumed.calls) == ["q2", "q3"]
