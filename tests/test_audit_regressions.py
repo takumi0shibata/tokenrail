@@ -10,7 +10,7 @@ from openai import OpenAI
 from pydantic import BaseModel
 
 import tokenrail.executor as executor_module
-from tokenrail import BatchExecutor, BatchItem, RailClient
+from tokenrail import BatchExecutor, BatchItem, RailClient, batch_items_from_queries
 from tokenrail._storage import _JsonlWriter
 from tokenrail.catalog import ModelCatalogFallbackWarning, calculate_cost
 from tokenrail.executor import _SubmitRateLimiter
@@ -284,7 +284,7 @@ def test_empty_batch_id_is_rejected_before_any_request(tmp_path, batch_kind):
             BatchItem("", {"model": "gpt-4o", "input": "hello", "request_id": ""}),
         ]
     else:
-        batch = {"valid": "hello", "": "hello"}
+        batch = batch_items_from_queries({"valid": "hello", "": "hello"})
     path = tmp_path / "results.jsonl"
     with pytest.raises(ValueError, match="BatchItem.id must not be empty"):
         executor(api, path).run(batch)
@@ -302,7 +302,7 @@ def test_duplicate_batch_ids_fail_before_requests_or_resume(tmp_path, batch_kind
     if batch_kind == "sequence":
         batch = [BatchItem("valid", {"input": "hello"}), BatchItem("1", {}), BatchItem(1, {})]
     else:
-        batch = {"valid": "hello", "1": "first input", 1: "different input"}
+        batch = batch_items_from_queries({"valid": "hello", "1": "first input", 1: "different input"})
     with pytest.raises(ValueError, match="Duplicate BatchItem.id"):
         executor(api, path).run(batch)
     assert api.calls == []
@@ -527,3 +527,11 @@ def test_rate_window_ignores_wall_clock_adjustments(tmp_path, monkeypatch, mode,
     clock["elapsed"] = 60.0
     assert limiter.can_submit()
     assert limiter.retry_after() == 0.0
+
+
+def test_mapping_input_is_rejected_before_any_request(tmp_path):
+    api = FakeAPI()
+    path = tmp_path / "results.jsonl"
+    with pytest.raises(TypeError, match="batch_items_from_queries"):
+        executor(api, path).run({"a": "hello"})
+    assert api.calls == []
