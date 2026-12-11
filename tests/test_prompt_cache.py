@@ -247,3 +247,19 @@ class PromptCachePassthroughTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SharedIteratorTests(unittest.TestCase):
+    def test_shared_tool_generator_reaches_every_responses_job(self):
+        tool = {"type": "function", "name": "lookup_order", "description": "Look up an order",
+                "parameters": {"type": "object", "properties": {}, "additionalProperties": False}, "strict": True}
+        requests: list[dict] = []
+        items = batch_items_from_queries(
+            {f"q{i}": f"ticket {i}" for i in range(3)}, model="gpt-6-luna", tools=(t for t in [tool])
+        )
+        with tempfile.TemporaryDirectory() as tmp, _sdk_client(requests) as sdk:
+            BatchExecutor(
+                client=RailClient.openai(client=sdk), output_path=Path(tmp) / "tools.jsonl",
+                max_workers=1, progress=False,
+            ).run(items)
+        self.assertEqual([[t["name"] for t in body.get("tools", [])] for body in requests], [["lookup_order"]] * 3)
